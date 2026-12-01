@@ -1,256 +1,426 @@
-/*******************************************************
- * Project : Powerloom Automation Controller (BOX 30 x 60)
- * Notes   : Wheel radius R = 4.5 in, N = 322 ticks/rev,
- *           Piece completes at inch >= 60, Solenoid active
- *           in (inch 7..55) or (patti 10..13).
- *******************************************************/
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>30x60 Towel Powerloom Controller Simulator</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --border: #334155;
+      --lcd-bg: #84a98c;
+      --lcd-ink: #102418;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+    .header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .header h1 { margin: 0; font-size: 1.25rem; }
+    .header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .badge {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      color: var(--accent);
+    }
+    .lcd {
+      background: var(--lcd-bg);
+      color: var(--lcd-ink);
+      border: 6px solid #3f4e46;
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-family: "Courier New", Courier, monospace;
+      font-weight: 700;
+      font-size: 1.2rem;
+      line-height: 1.5;
+      letter-spacing: 1px;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+    .lcd-line { white-space: pre; }
+    .outputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .out-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+    .pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .pill.on { background: rgba(34, 197, 94, 0.2); color: var(--ok); border: 1px solid var(--ok); }
+    .pill.off { background: rgba(148, 163, 184, 0.15); color: var(--muted); border: 1px solid var(--border); }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    button {
+      background: #273549;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--accent); background: #31435c; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+    .keypad-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .stat {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .stat small { color: var(--muted); display: block; font-size: 0.75rem; }
+    .stat strong { font-size: 1.05rem; }
+    .log {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      height: 165px;
+      overflow-y: auto;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+    .log div { margin-bottom: 4px; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>30 x 60 Towel Powerloom Automation Simulator</h1>
+        <p>R = 4.5 in | N = 322 ticks/rev | Inch ≥ 60 piece &amp; contactor pulse | Solenoid window: inch 7..55 or patti 10..13</p>
+      </div>
+      <span class="badge">BOX 30 x 60 Logic</span>
+    </div>
 
-#include <Wire.h>
-#include <EncoderStepCounter.h>
-#include <LiquidCrystal_I2C.h>
-#include <I2CKeyPad.h>
+    <div class="grid-2">
+      <div class="card">
+        <h2>16x2 I2C LCD (0x27) &amp; Outputs</h2>
+        <div class="lcd" id="lcdScreen">
+          <div class="lcd-line" id="lcdLine0">inch = 0.00     0</div>
+          <div class="lcd-line" id="lcdLine1">meter= 0.00     0</div>
+        </div>
 
-// I2C Addresses
-const uint8_t KEYPAD_ADDRESS = 0x20;
-LiquidCrystal_I2C lcd(0x27, 16, 2);
-I2CKeyPad keyPad(KEYPAD_ADDRESS);
+        <div class="outputs">
+          <div class="out-box">
+            <span>Solenoid (Pin 9)</span>
+            <span class="pill off" id="solenoidPill">OFF (HIGH)</span>
+          </div>
+          <div class="out-box">
+            <span>Contactor (Pin 8)</span>
+            <span class="pill off" id="contactorPill">IDLE (HIGH)</span>
+          </div>
+        </div>
 
-// Pins (AVR / Arduino style interrupt & output mapping)
-#define ENCODER_PIN1 3
-#define ENCODER_INT1 digitalPinToInterrupt(ENCODER_PIN1)
-#define ENCODER_PIN2 2
-#define ENCODER_INT2 digitalPinToInterrupt(ENCODER_PIN2)
+        <div class="telemetry">
+          <div class="stat"><small>counter (inch)</small><strong id="statCounter">0</strong></div>
+          <div class="stat"><small>mtr (meter)</small><strong id="statMtr">0</strong></div>
+          <div class="stat"><small>inch</small><strong id="statInch">0.00</strong></div>
+          <div class="stat"><small>meter</small><strong id="statMeter">0.00</strong></div>
+          <div class="stat"><small>pcs</small><strong id="statPcs">0</strong></div>
+          <div class="stat"><small>patti</small><strong id="statPatti">0</strong></div>
+        </div>
+      </div>
 
-#define UP_BUTTON_PIN 5   // Sensor / limit switch input (active LOW with pullup)
-#define SOLENOID_PIN  9   // Active-LOW solenoid output
-#define CONTACTOR_PIN 8   // Active-LOW contactor output
+      <div class="card">
+        <h2>Rotary Encoder &amp; Sensor Controls</h2>
+        <div class="btn-row">
+          <button class="primary" onclick="stepEncoder(10)">+10 Ticks</button>
+          <button class="primary" onclick="stepEncoder(50)">+50 Ticks</button>
+          <button onclick="stepEncoder(-10)">-10 Ticks</button>
+          <button onclick="toggleAutoRotate()" id="autoBtn">Start Auto-Run</button>
+          <button onclick="triggerSensor()">Sensor Pulse (Pin 5 LOW)</button>
+          <button onclick="resetAll()">Reset All</button>
+        </div>
 
-EncoderStepCounter encoder(ENCODER_PIN1, ENCODER_PIN2);
+        <h2 style="margin-top: 16px;">Keypad Keys (I2C 0x20)</h2>
+        <div class="keypad-grid">
+          <button onclick="pressKey(4)" title="patti++">Key 4 (+Patti)</button>
+          <button onclick="pressKey(5)" title="patti--">Key 5 (-Patti)</button>
+          <button onclick="pressKey(7)" title="counter + 30">Key 7 (+30)</button>
+          <button onclick="pressKey(8)" title="counter = 0">Key 8 (0 Inch)</button>
+          <button onclick="pressKey(9)" title="mtr = 0, pcs = 0">Key 9 (0 Mtr/Pcs)</button>
+          <button onclick="pressKey(11)" title="counter - 30">Key 11 (-30)</button>
+          <button onclick="pressKey(12)" title="Contactor pulse">Key 12 (Contactor)</button>
+          <button onclick="pressKey(13)" title="Toggle solenoid">Key 13 (Solenoid)</button>
+          <button onclick="pressKey(14)" title="counter = 300">Key 14 (300)</button>
+          <button onclick="pressKey(15)" title="patti = 0">Key 15 (0 Patti)</button>
+        </div>
+      </div>
+    </div>
 
-// Encoder & length constants
-volatile signed long encoderDelta = 0;
-signed long counter = 0;
-signed long mtr = 0;
+    <div class="card">
+      <h2>Event &amp; Logic Log</h2>
+      <div class="log" id="eventLog"></div>
+    </div>
+  </div>
 
-const float PI_VAL = 3.14f;
-const float WHEEL_RADIUS_IN = 4.5f; // 9-inch diameter wheel -> 4.5-inch radius
-const int TICKS_PER_REV = 322;      // Wheel ticks per full revolution
-const float CM_PER_INCH = 2.54f;
-const float METER_DIVISOR = 102.0f;
+  <script>
+    const PI_VAL = 3.14;
+    const WHEEL_RADIUS_IN = 4.5;
+    const TICKS_PER_REV = 322;
+    const CM_PER_INCH = 2.54;
+    const METER_DIVISOR = 102;
 
-// Control & state variables
-int btn = 0;
-int patti = 0;
-int upButtonState = HIGH;
-int upLastButtonState = HIGH;
+    let counter = 0;
+    let mtr = 0;
+    let patti = 0;
+    let pcs = 0;
+    let solenoidActive = false;
+    let solenoidFlag = 0;
+    let contactorActive = false;
+    let autoTimer = null;
 
-float cm = 0.0f;
-float inch = 0.0f;
-float meter = 0.0f;
-float distance = 0.0f;
-int pcs = 0;
-int solenoidFlag = 0;
+    function logEvent(msg) {
+      const el = document.getElementById("eventLog");
+      const now = new Date().toLocaleTimeString();
+      const row = document.createElement("div");
+      row.textContent = `[${now}] ${msg}`;
+      el.prepend(row);
+    }
 
-void handleEncoderInterrupt() {
-  encoder.tick();
-  signed char delta = encoder.getPosition();
-  if (delta != 0) {
-    encoderDelta += delta;
-    encoder.reset();
-  }
-}
+    function pulseContactor(reason = "Contactor triggered") {
+      contactorActive = true;
+      render();
+      logEvent(`${reason} -> Contactor LOW for 500ms`);
+      setTimeout(() => {
+        contactorActive = false;
+        render();
+      }, 500);
+    }
 
-void pulseContactor(unsigned long holdMs) {
-  digitalWrite(CONTACTOR_PIN, LOW);
-  delay(holdMs);
-  digitalWrite(CONTACTOR_PIN, HIGH);
-  delay(50);
-}
+    function evaluateLogic() {
+      const cm = ((2 * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * counter;
+      const inch = cm / CM_PER_INCH;
 
-void refreshLcdTopRight() {
-  lcd.setCursor(14, 0);
-  lcd.print("  ");
-  lcd.setCursor(14, 0);
-  lcd.print(patti);
-}
-
-void solenoidfn() {
-  upButtonState = digitalRead(UP_BUTTON_PIN);
-
-  if (btn == 4) {
-    patti++;
-    refreshLcdTopRight();
-    delay(250);
-  } else if (btn == 5) {
-    patti--;
-    refreshLcdTopRight();
-    delay(250);
-  }
-
-  if (upButtonState != upLastButtonState) {
-    if (upButtonState == LOW) {
-      patti++;
-      lcd.setCursor(14, 0);
-      lcd.print(patti);
-      lcd.print("  ");
-
-      if (patti == 10 || patti == 12) {
-        digitalWrite(solenoid_PIN_SAFE(), LOW);
-      } else {
-        digitalWrite(solenoid_PIN_SAFE(), HIGH);
-      }
-
-      if (patti == 15) {
+      if (inch >= 60) {
         patti = 0;
+        counter = 0;
+        pcs += 1;
+        logEvent(`inch >= 60 reached -> pcs=${pcs}, counter & patti reset to 0`);
+        pulseContactor("Piece 30x60 completed");
       }
     }
-    delay(50);
-  }
 
-  upLastButtonState = upButtonState;
-}
+    function runSolenoidWindowLogic(sourceLabel) {
+      const cm = ((2 * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * counter;
+      const inch = cm / CM_PER_INCH;
+      const inWindow = ((inch >= 7 && inch <= 55) || (patti >= 10 && patti <= 13));
 
-inline uint8_t solenoid_PIN_SAFE() {
-  return SOLENOID_PIN;
-}
+      if (!inWindow) {
+        logEvent(`${sourceLabel}: patti=${patti} (outside inch 7..55 / patti 10..13 window)`);
+        return;
+      }
 
-void setup() {
-  Serial.begin(115200);
+      if (patti === 10 || patti === 12) {
+        solenoidActive = true;
+        logEvent(`${sourceLabel}: patti=${patti} -> Solenoid ON (LOW)`);
+      } else {
+        solenoidActive = false;
+        logEvent(`${sourceLabel}: patti=${patti} -> Solenoid OFF (HIGH)`);
+      }
 
-  Wire.begin();
-  Wire.setClock(400000);
-  keyPad.begin();
-
-  lcd.init();
-  lcd.backlight();
-  lcd.setCursor(0, 0);
-  lcd.print("BOX");
-  lcd.setCursor(8, 1);
-  lcd.print("30 x 60");
-  delay(1000);
-
-  lcd.clear();
-  lcd.display();
-  lcd.setCursor(0, 0);
-  lcd.print("inch = ");
-  lcd.setCursor(0, 1);
-  lcd.print("meter= ");
-  lcd.setCursor(14, 0);
-  lcd.print(patti);
-  lcd.setCursor(14, 1);
-  lcd.print(pcs);
-
-  pinMode(CONTACTOR_PIN, OUTPUT);
-  pinMode(SOLENOID_PIN, OUTPUT);
-  pinMode(UP_BUTTON_PIN, INPUT_PULLUP);
-
-  digitalWrite(SOLENOID_PIN, HIGH);
-  digitalWrite(CONTACTOR_PIN, HIGH);
-  pulseContactor(500);
-
-  encoder.begin();
-  attachInterrupt(ENCODER_INT1, handleEncoderInterrupt, CHANGE);
-  attachInterrupt(ENCODER_INT2, handleEncoderInterrupt, CHANGE);
-}
-
-void loop() {
-  btn = keyPad.getKey();
-
-  if (((inch >= 7.0f) && (inch <= 55.0f)) || ((patti >= 10) && (patti <= 13))) {
-    solenoidfn();
-  }
-
-  // Keypad controls
-  if (btn == 7) {
-    counter += 30;
-    delay(205);
-  }
-  if (btn == 11) {
-    counter -= 30;
-    delay(100);
-  }
-  if (btn == 15) {
-    patti = 0;
-    refreshLcdTopRight();
-  }
-  if (btn == 8) {
-    counter = 0;
-    lcd.setCursor(7, 0);
-    lcd.print("0     ");
-  }
-  if (btn == 9) {
-    mtr = 0;
-    pcs = 0;
-    lcd.setCursor(0, 1);
-    lcd.print("meter= ");
-    lcd.setCursor(7, 1);
-    lcd.print("0    ");
-    lcd.setCursor(14, 1);
-    lcd.print("0 ");
-    delay(1000);
-  }
-  if (btn == 14) {
-    counter = 300;
-    delay(50);
-    lcd.clear();
-    lcd.setCursor(0, 0);
-    lcd.print("saved data");
-    delay(500);
-  }
-  if (btn == 12) {
-    pulseContactor(500);
-  }
-  if (btn == 13) {
-    if (solenoidFlag == 0) {
-      solenoidFlag = 1;
-      digitalWrite(SOLENOID_PIN, LOW);
-    } else {
-      solenoidFlag = 0;
-      digitalWrite(SOLENOID_PIN, HIGH);
+      if (patti === 15) {
+        patti = 0;
+        logEvent("patti reached 15 -> reset to 0");
+      }
     }
-    delay(250);
-  }
 
-  // Consume encoder delta safely
-  noInterrupts();
-  signed long stepDelta = encoderDelta;
-  encoderDelta = 0;
-  interrupts();
+    function stepEncoder(delta) {
+      counter += delta;
+      mtr += delta;
+      evaluateLogic();
+      render();
+    }
 
-  if (stepDelta != 0) {
-    counter += stepDelta;
-    mtr += stepDelta;
-  }
+    function triggerSensor() {
+      patti += 1;
+      runSolenoidWindowLogic("Sensor LOW");
+      evaluateLogic();
+      render();
+    }
 
-  // Length calculations
-  cm = ((2.0f * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * counter;
-  inch = cm / CM_PER_INCH;
-  distance = ((2.0f * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * mtr;
-  meter = distance / METER_DIVISOR;
+    function pressKey(key) {
+      if (key === 4) {
+        patti += 1;
+        runSolenoidWindowLogic("Key 4");
+      } else if (key === 5) {
+        patti -= 1;
+        runSolenoidWindowLogic("Key 5");
+      } else if (key === 7) {
+        counter += 30;
+        mtr += 30;
+        logEvent("Key 7 -> counter +30");
+      } else if (key === 8) {
+        counter = 0;
+        logEvent("Key 8 -> counter reset to 0");
+      } else if (key === 9) {
+        mtr = 0;
+        pcs = 0;
+        logEvent("Key 9 -> mtr and pcs reset to 0");
+      } else if (key === 11) {
+        counter -= 30;
+        mtr -= 30;
+        logEvent("Key 11 -> counter -30");
+      } else if (key === 12) {
+        pulseContactor("Key 12 manual pulse");
+      } else if (key === 13) {
+        solenoidFlag = solenoidFlag === 0 ? 1 : 0;
+        solenoidActive = solenoidFlag === 1;
+        logEvent(`Key 13 -> Solenoid toggled ${solenoidActive ? "ON (LOW)" : "OFF (HIGH)"}`);
+      } else if (key === 14) {
+        counter = 300;
+        logEvent("Key 14 -> counter set to 300");
+      } else if (key === 15) {
+        patti = 0;
+        logEvent("Key 15 -> patti reset to 0");
+      }
 
-  // Update LCD values
-  lcd.setCursor(7, 1);
-  lcd.print(meter);
-  lcd.setCursor(0, 1);
-  lcd.print("meter= ");
-  lcd.setCursor(7, 0);
-  lcd.print(inch);
-  lcd.setCursor(0, 0);
-  lcd.print("inch = ");
-  lcd.setCursor(14, 1);
-  lcd.print(pcs);
-  refreshLcdTopRight();
+      evaluateLogic();
+      render();
+    }
 
-  // Piece completion check for 30 x 60 towel
-  if (inch >= 60.0f) {
-    patti = 0;
-    refreshLcdTopRight();
-    counter = 0;
-    pcs++;
-    lcd.setCursor(14, 1);
-    lcd.print(pcs);
-    lcd.setCursor(7, 0);
-    lcd.print("0     ");
-    pulseContactor(500);
-  }
-}
+    function toggleAutoRotate() {
+      const btn = document.getElementById("autoBtn");
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+        btn.textContent = "Start Auto-Run";
+        logEvent("Auto-Run stopped");
+      } else {
+        autoTimer = setInterval(() => stepEncoder(8), 120);
+        btn.textContent = "Stop Auto-Run";
+        logEvent("Auto-Run started (+8 ticks / 120ms)");
+      }
+    }
+
+    function resetAll() {
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+        document.getElementById("autoBtn").textContent = "Start Auto-Run";
+      }
+      counter = 0;
+      mtr = 0;
+      patti = 0;
+      pcs = 0;
+      solenoidActive = false;
+      solenoidFlag = 0;
+      contactorActive = false;
+      logEvent("All registers reset");
+      render();
+    }
+
+    function formatLcdRow(prefix, valStr, rightNum) {
+      const left = `${prefix}${valStr}`.padEnd(14, " ").slice(0, 14);
+      const right = String(rightNum).padStart(2, " ");
+      return `${left}${right}`;
+    }
+
+    function render() {
+      const cm = ((2 * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * counter;
+      const inch = cm / CM_PER_INCH;
+      const distance = ((2 * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * mtr;
+      const meter = distance / METER_DIVISOR;
+
+      document.getElementById("lcdLine0").textContent = formatLcdRow("inch = ", inch.toFixed(2), patti);
+      document.getElementById("lcdLine1").textContent = formatLcdRow("meter= ", meter.toFixed(2), pcs);
+
+      const solPill = document.getElementById("solenoidPill");
+      solPill.textContent = solenoidActive ? "ON (LOW)" : "OFF (HIGH)";
+      solPill.className = `pill ${solenoidActive ? "on" : "off"}`;
+
+      const conPill = document.getElementById("contactorPill");
+      conPill.textContent = contactorActive ? "PULSING (LOW)" : "IDLE (HIGH)";
+      conPill.className = `pill ${contactorActive ? "on" : "off"}`;
+
+      document.getElementById("statCounter").textContent = counter;
+      document.getElementById("statMtr").textContent = mtr;
+      document.getElementById("statInch").textContent = inch.toFixed(2);
+      document.getElementById("statMeter").textContent = meter.toFixed(2);
+      document.getElementById("statPcs").textContent = pcs;
+      document.getElementById("statPatti").textContent = patti;
+    }
+
+    render();
+    logEvent("Simulator initialized for BOX 30 x 60");
+  </script>
+</body>
+</html>
