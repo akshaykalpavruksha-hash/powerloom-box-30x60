@@ -1,1 +1,256 @@
+/*******************************************************
+ * Project : Powerloom Automation Controller (BOX 30 x 60)
+ * Notes   : Wheel radius R = 4.5 in, N = 322 ticks/rev,
+ *           Piece completes at inch >= 60, Solenoid active
+ *           in (inch 7..55) or (patti 10..13).
+ *******************************************************/
 
+#include <Wire.h>
+#include <EncoderStepCounter.h>
+#include <LiquidCrystal_I2C.h>
+#include <I2CKeyPad.h>
+
+// I2C Addresses
+const uint8_t KEYPAD_ADDRESS = 0x20;
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+I2CKeyPad keyPad(KEYPAD_ADDRESS);
+
+// Pins (AVR / Arduino style interrupt & output mapping)
+#define ENCODER_PIN1 3
+#define ENCODER_INT1 digitalPinToInterrupt(ENCODER_PIN1)
+#define ENCODER_PIN2 2
+#define ENCODER_INT2 digitalPinToInterrupt(ENCODER_PIN2)
+
+#define UP_BUTTON_PIN 5   // Sensor / limit switch input (active LOW with pullup)
+#define SOLENOID_PIN  9   // Active-LOW solenoid output
+#define CONTACTOR_PIN 8   // Active-LOW contactor output
+
+EncoderStepCounter encoder(ENCODER_PIN1, ENCODER_PIN2);
+
+// Encoder & length constants
+volatile signed long encoderDelta = 0;
+signed long counter = 0;
+signed long mtr = 0;
+
+const float PI_VAL = 3.14f;
+const float WHEEL_RADIUS_IN = 4.5f; // 9-inch diameter wheel -> 4.5-inch radius
+const int TICKS_PER_REV = 322;      // Wheel ticks per full revolution
+const float CM_PER_INCH = 2.54f;
+const float METER_DIVISOR = 102.0f;
+
+// Control & state variables
+int btn = 0;
+int patti = 0;
+int upButtonState = HIGH;
+int upLastButtonState = HIGH;
+
+float cm = 0.0f;
+float inch = 0.0f;
+float meter = 0.0f;
+float distance = 0.0f;
+int pcs = 0;
+int solenoidFlag = 0;
+
+void handleEncoderInterrupt() {
+  encoder.tick();
+  signed char delta = encoder.getPosition();
+  if (delta != 0) {
+    encoderDelta += delta;
+    encoder.reset();
+  }
+}
+
+void pulseContactor(unsigned long holdMs) {
+  digitalWrite(CONTACTOR_PIN, LOW);
+  delay(holdMs);
+  digitalWrite(CONTACTOR_PIN, HIGH);
+  delay(50);
+}
+
+void refreshLcdTopRight() {
+  lcd.setCursor(14, 0);
+  lcd.print("  ");
+  lcd.setCursor(14, 0);
+  lcd.print(patti);
+}
+
+void solenoidfn() {
+  upButtonState = digitalRead(UP_BUTTON_PIN);
+
+  if (btn == 4) {
+    patti++;
+    refreshLcdTopRight();
+    delay(250);
+  } else if (btn == 5) {
+    patti--;
+    refreshLcdTopRight();
+    delay(250);
+  }
+
+  if (upButtonState != upLastButtonState) {
+    if (upButtonState == LOW) {
+      patti++;
+      lcd.setCursor(14, 0);
+      lcd.print(patti);
+      lcd.print("  ");
+
+      if (patti == 10 || patti == 12) {
+        digitalWrite(solenoid_PIN_SAFE(), LOW);
+      } else {
+        digitalWrite(solenoid_PIN_SAFE(), HIGH);
+      }
+
+      if (patti == 15) {
+        patti = 0;
+      }
+    }
+    delay(50);
+  }
+
+  upLastButtonState = upButtonState;
+}
+
+inline uint8_t solenoid_PIN_SAFE() {
+  return SOLENOID_PIN;
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  Wire.begin();
+  Wire.setClock(400000);
+  keyPad.begin();
+
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("BOX");
+  lcd.setCursor(8, 1);
+  lcd.print("30 x 60");
+  delay(1000);
+
+  lcd.clear();
+  lcd.display();
+  lcd.setCursor(0, 0);
+  lcd.print("inch = ");
+  lcd.setCursor(0, 1);
+  lcd.print("meter= ");
+  lcd.setCursor(14, 0);
+  lcd.print(patti);
+  lcd.setCursor(14, 1);
+  lcd.print(pcs);
+
+  pinMode(CONTACTOR_PIN, OUTPUT);
+  pinMode(SOLENOID_PIN, OUTPUT);
+  pinMode(UP_BUTTON_PIN, INPUT_PULLUP);
+
+  digitalWrite(SOLENOID_PIN, HIGH);
+  digitalWrite(CONTACTOR_PIN, HIGH);
+  pulseContactor(500);
+
+  encoder.begin();
+  attachInterrupt(ENCODER_INT1, handleEncoderInterrupt, CHANGE);
+  attachInterrupt(ENCODER_INT2, handleEncoderInterrupt, CHANGE);
+}
+
+void loop() {
+  btn = keyPad.getKey();
+
+  if (((inch >= 7.0f) && (inch <= 55.0f)) || ((patti >= 10) && (patti <= 13))) {
+    solenoidfn();
+  }
+
+  // Keypad controls
+  if (btn == 7) {
+    counter += 30;
+    delay(205);
+  }
+  if (btn == 11) {
+    counter -= 30;
+    delay(100);
+  }
+  if (btn == 15) {
+    patti = 0;
+    refreshLcdTopRight();
+  }
+  if (btn == 8) {
+    counter = 0;
+    lcd.setCursor(7, 0);
+    lcd.print("0     ");
+  }
+  if (btn == 9) {
+    mtr = 0;
+    pcs = 0;
+    lcd.setCursor(0, 1);
+    lcd.print("meter= ");
+    lcd.setCursor(7, 1);
+    lcd.print("0    ");
+    lcd.setCursor(14, 1);
+    lcd.print("0 ");
+    delay(1000);
+  }
+  if (btn == 14) {
+    counter = 300;
+    delay(50);
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("saved data");
+    delay(500);
+  }
+  if (btn == 12) {
+    pulseContactor(500);
+  }
+  if (btn == 13) {
+    if (solenoidFlag == 0) {
+      solenoidFlag = 1;
+      digitalWrite(SOLENOID_PIN, LOW);
+    } else {
+      solenoidFlag = 0;
+      digitalWrite(SOLENOID_PIN, HIGH);
+    }
+    delay(250);
+  }
+
+  // Consume encoder delta safely
+  noInterrupts();
+  signed long stepDelta = encoderDelta;
+  encoderDelta = 0;
+  interrupts();
+
+  if (stepDelta != 0) {
+    counter += stepDelta;
+    mtr += stepDelta;
+  }
+
+  // Length calculations
+  cm = ((2.0f * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * counter;
+  inch = cm / CM_PER_INCH;
+  distance = ((2.0f * PI_VAL * WHEEL_RADIUS_IN) / TICKS_PER_REV) * mtr;
+  meter = distance / METER_DIVISOR;
+
+  // Update LCD values
+  lcd.setCursor(7, 1);
+  lcd.print(meter);
+  lcd.setCursor(0, 1);
+  lcd.print("meter= ");
+  lcd.setCursor(7, 0);
+  lcd.print(inch);
+  lcd.setCursor(0, 0);
+  lcd.print("inch = ");
+  lcd.setCursor(14, 1);
+  lcd.print(pcs);
+  refreshLcdTopRight();
+
+  // Piece completion check for 30 x 60 towel
+  if (inch >= 60.0f) {
+    patti = 0;
+    refreshLcdTopRight();
+    counter = 0;
+    pcs++;
+    lcd.setCursor(14, 1);
+    lcd.print(pcs);
+    lcd.setCursor(7, 0);
+    lcd.print("0     ");
+    pulseContactor(500);
+  }
+}
